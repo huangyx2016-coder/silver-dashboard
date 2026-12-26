@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>银饰订单 - 店铺明细</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/chart.js@4.4.0/dist/chart.umd.min.js';document.head.appendChild(s);"></script>
+<script>
+// Plugin: show values on charts
+Chart.register({id:'showValues',afterDatasetsDraw:function(chart){
+  var ctx=chart.ctx,meta,x,y,val;
+  ctx.save();
+  ctx.font='bold 11px sans-serif';
+  ctx.textAlign='center';
+  ctx.textBaseline='bottom';
+  // Line/bar: show values above
+  chart.data.datasets.forEach(function(ds,di){
+    meta=chart.getDatasetMeta(di);
+    if(!meta||!meta.data)return;
+    meta.data.forEach(function(pt,i){
+      val=ds.data[i];
+      if(val===undefined||val===null||val===0)return;
+      x=pt.x; y=pt.y-6;
+      if(chart.options.indexAxis==='y'){
+        ctx.fillStyle='#333';
+        ctx.textAlign='left';
+        ctx.textBaseline='middle';
+        ctx.fillText(' '+val.toLocaleString(),x,y);
+      }else{
+        ctx.fillStyle='#333';
+        ctx.fillText(val.toLocaleString(),x,y);
+      }
+    });
+  });
+  ctx.restore();
+},afterDraw:function(chart){
+  if(chart.config.type!=='doughnut'&&chart.config.type!=='pie')return;
+  var ctx=chart.ctx,meta=chart.getDatasetMeta(0);
+  var total=chart.data.datasets[0].data.reduce(function(a,b){return a+b;},0);
+  if(!total)return;
+  ctx.save();
+  meta.data.forEach(function(arc,i){
+    var val=chart.data.datasets[0].data[i];
+    if(!val)return;
+    var pct=Math.round(val/total*100);
+    if(pct<5)return;
+    var angle=(arc.startAngle+arc.endAngle)/2;
+    var r=arc.outerRadius*0.6;
+    var x=arc.x+Math.cos(angle)*r;
+    var y=arc.y+Math.sin(angle)*r;
+    ctx.fillStyle=pct>25?'#fff':'#333';
+    ctx.font='bold 11px sans-serif';
+    ctx.textAlign='center';
+    ctx.textBaseline='bottom';
+    ctx.fillText(pct+'%',x,y-2);
+    ctx.font='9px sans-serif';
+    ctx.textBaseline='top';
+    ctx.fillText(val.toLocaleString()+'单',x,y+2);
+  });
+  ctx.restore();
+}});
+</script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Microsoft YaHei', sans-serif; background:#f0f2f5; color:#333; padding:16px; }
+.header { text-align:center; margin-bottom:16px; }
+.header h1 { font-size:22px; color:#1a1a2e; }
+.header p { color:#666; margin-top:2px; font-size:12px; }
+.card { background:#fff; border-radius:10px; padding:14px; box-shadow:0 2px 6px rgba(0,0,0,0.06); margin-bottom:14px; }
+.card h2 { font-size:14px; margin-bottom:8px; border-bottom:2px solid #70AD47; padding-bottom:5px; }
+.table-wrap { max-height:600px; overflow-y:auto; }
+table { width:100%; border-collapse:collapse; font-size:11px; }
+th { background:#70AD47; color:#fff; padding:5px 3px; position:sticky; top:0; z-index:1; text-align:center; white-space:nowrap; }
+td { padding:3px; text-align:center; border-bottom:1px solid #eee; }
+tr:hover td { background:#f5f7fa; }
+td:first-child { text-align:left; font-weight:500; }
+.num { text-align:right; }
+.total-row td { font-weight:bold; background:#FFF2CC; border-top:2px solid #70AD47; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+.chart-wrap { position:relative; height:350px; }
+.chart-wrap.wide { height:300px; }
+.summary-bar { display:flex; gap:14px; margin-bottom:14px; }
+.summary-item { flex:1; background:#fff; border-radius:10px; padding:12px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.06); text-align:center; }
+.summary-item .value { font-size:22px; font-weight:bold; color:#70AD47; }
+.summary-item .label { font-size:10px; color:#888; margin-top:1px; }
+.footer { text-align:right; color:#aaa; font-size:10px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="header"><h1>银饰订单 - 店铺明细</h1><p id="dateRange"></p></div>
+<div class="summary-bar" id="sm"></div>
+<div class="card"><h2>近7天每日总订单趋势</h2><div class="chart-wrap wide"><canvas id="lineChart"></canvas></div></div>
+<div class="grid">
+  <div class="card"><h2>银饰店铺 Top 10</h2><div class="chart-wrap"><canvas id="barChart"></canvas></div></div>
+  <div class="card"><h2>店铺订单占比</h2><div class="chart-wrap"><canvas id="pieChart"></canvas></div></div>
+</div>
+<div class="card"><h2>全部银饰店铺</h2><div class="table-wrap" id="ordersTbl">加载中...</div></div>
+<div class="card"><h2>FBA库存</h2><div class="table-wrap" id="stockTbl">加载中...</div></div>
+<div class="footer">数据更新: 2026-12-26 09:00:04 | 页面生成: 2026-12-26 15:30</div>
+
+<script>
+var LX = {"pull_time": "2026-12-26 09:00:04", "dates": ["12/19", "12/20", "12/21", "12/22", "12/23", "12/24", "12/25"], "orders": {"李舒瑶-AMORAIME-东莞市韶辉朗贸易有限公司-US-银饰": {"daily": {"12/19": 232, "12/20": 211, "12/21": 157, "12/22": 81, "12/23": 67, "12/24": 54, "12/25": 32}, "amount": {"12/19": 8794.04, "12/20": 7974.12, "12/21": 5915.28, "12/22": 3024.0, "12/23": 2523.67, "12/24": 2026.36, "12/25": 1191.36}, "total": 1077, "total_amount": 40411.59}, "NINAMAID-US": {"daily": {"12/19": 179, "12/20": 196, "12/21": 169, "12/22": 130, "12/23": 82, "12/24": 55, "12/25": 30}, "amount": {"12/19": 8296.98, "12/20": 9107.09, "12/21": 7794.58, "12/22": 6064.34, "12/23": 3765.8, "12/24": 2571.12, "12/25": 1322.67}, "total": 999, "total_amount": 46169.16}, "ANNIS-US-US": {"daily": {"12/19": 72, "12/20": 67, "12/21": 85, "12/22": 74, "12/23": 49, "12/24": 29, "12/25": 18}, "amount": {"12/19": 3080.77, "12/20": 2861.18, "12/21": 3572.69, "12/22": 3081.37, "12/23": 2045.69, "12/24": 1278.99, "12/25": 713.63}, "total": 462, "total_amount": 19512.87}, "NINAMAID-CA": {"daily": {"12/19": 62, "12/20": 46, "12/21": 55, "12/22": 43, "12/23": 25, "12/24": 17, "12/25": 5}, "amount": {"12/19": 3198.4, "12/20": 2386.56, "12/21": 2797.7, "12/22": 2161.04, "12/23": 1283.66, "12/24": 882.34, "12/25": 251.21}, "total": 315, "total_amount": 16178.87}, "ANNIS-CA-CA": {"daily": {"12/19": 29, "12/20": 25, "12/21": 40, "12/22": 19, "12/23": 17, "12/24": 8, "12/25": 3}, "amount": {"12/19": 1440.51, "12/20": 1252.97, "12/21": 1970.45, "12/22": 895.4, "12/23": 839.05, "12/24": 408.57, "12/25": 155.45}, "total": 163, "total_amount": 8061.88}, "梁楚凝+谢晓花-BillieBijoux-US-银饰-东莞市邴昊沛工艺品有限公司": {"daily": {"12/19": 35, "12/20": 28, "12/21": 14, "12/22": 18, "12/23": 11, "12/24": 6, "12/25": 4}, "amount": {"12/19": 1810.92, "12/20": 1460.89, "12/21": 738.95, "12/22": 920.22, "12/23": 566.25, "12/24": 303.56, "12/25": 209.53}, "total": 146, "total_amount": 7586.55}, "熊燃-Annamate-深圳市伽例电子商务有限公司-US": {"daily": {"12/19": 23, "12/20": 28, "12/21": 21, "12/22": 21, "12/23": 11, "12/24": 5, "12/25": 4}, "amount": {"12/19": 959.91, "12/20": 1193.28, "12/21": 893.32, "12/22": 895.13, "12/23": 477.02, "12/24": 224.6, "12/25": 178.75}, "total": 130, "total_amount": 5506.16}, "熊燃-Chiclove-银饰-US": {"daily": {"12/19": 15, "12/20": 19, "12/21": 13, "12/22": 15, "12/23": 2, "12/24": 1, "12/25": 0}, "amount": {"12/19": 496.31, "12/20": 628.56, "12/21": 423.82, "12/22": 524.64, "12/23": 63.68, "12/24": 34.95, "12/25": 0}, "total": 97, "total_amount": 3215.66}, "熊燃-Chiclove-银饰-CA": {"daily": {"12/19": 9, "12/20": 13, "12/21": 14, "12/22": 13, "12/23": 7, "12/24": 1, "12/25": 0}, "amount": {"12/19": 404.26, "12/20": 585.21, "12/21": 632.43, "12/22": 579.72, "12/23": 316.77, "12/24": 45.14, "12/25": 0}, "total": 69, "total_amount": 3097.24}, "郑晓琪+谢晓花-BlingGem-US-银饰-娜缇沛媞": {"daily": {"12/19": 11, "12/20": 9, "12/21": 8, "12/22": 8, "12/23": 2, "12/24": 1, "12/25": 0}, "amount": {"12/19": 504.56, "12/20": 413.6, "12/21": 335.14, "12/22": 367.77, "12/23": 93.09, "12/24": 45.96, "12/25": 0}, "total": 45, "total_amount": 2036.62}, "LIEBLICH-US": {"daily": {"12/19": 4, "12/20": 3, "12/21": 6, "12/22": 6, "12/23": 7, "12/24": 6, "12/25": 4}, "amount": {"12/19": 46.58, "12/20": 35.72, "12/21": 70.87, "12/22": 70.5, "12/23": 83.14, "12/24": 67.28, "12/25": 48.2}, "total": 41, "total_amount": 481.67}, "淑芬+晓花-VANCHLOE-CA-银饰-上海朵沫生物科技有限公司": {"daily": {"12/19": 5, "12/20": 4, "12/21": 7, "12/22": 3, "12/23": 1, "12/24": 2, "12/25": 1}, "amount": {"12/19": 402.14, "12/20": 340.2, "12/21": 566.48, "12/22": 246.31, "12/23": 90.39, "12/24": 180.78, "12/25": 90.39}, "total": 30, "total_amount": 2406.48}, "晓琪+晓花-BlingGem-娜缇沛媞CA": {"daily": {"12/19": 8, "12/20": 3, "12/21": 3, "12/22": 5, "12/23": 3, "12/24": 1, "12/25": 0}, "amount": {"12/19": 520.27, "12/20": 167.21, "12/21": 172.6, "12/22": 285.05, "12/23": 196.85, "12/24": 50.59, "12/25": 0}, "total": 30, "total_amount": 1756.45}, "郑晓琪+谢晓花-ESSIE ODILA-US-耳环-深圳美啦文化传媒有限公司": {"daily": {"12/19": 8, "12/20": 6, "12/21": 3, "12/22": 5, "12/23": 3, "12/24": 1, "12/25": 0}, "amount": {"12/19": 467.46, "12/20": 346.18, "12/21": 176.52, "12/22": 270.14, "12/23": 166.67, "12/24": 59.53, "12/25": 0}, "total": 29, "total_amount": 1653.49}, "梁淑芬+谢晓花-VANCHLOE-US-银饰-上海朵沫生物科技有限公司": {"daily": {"12/19": 1, "12/20": 9, "12/21": 4, "12/22": 2, "12/23": 1, "12/24": 2, "12/25": 0}, "amount": {"12/19": 49.6, "12/20": 517.36, "12/21": 190.97, "12/22": 124.29, "12/23": 49.49, "12/24": 124.29, "12/25": 0}, "total": 28, "total_amount": 1523.05}, "梁楚凝+谢晓花-BillieBijoux-CA-银饰-东莞市邴昊沛工艺品有限公司": {"daily": {"12/19": 1, "12/20": 1, "12/21": 2, "12/22": 2, "12/23": 1, "12/24": 2, "12/25": 1}, "amount": {"12/19": 74.57, "12/20": 75.87, "12/21": 142.35, "12/22": 141.76, "12/23": 73.43, "12/24": 134.16, "12/25": 67.19}, "total": 13, "total_amount": 935.75}, "AMORAIME-CA": {"daily": {"12/19": 0, "12/20": 1, "12/21": 1, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "amount": {"12/19": 0, "12/20": 45.02, "12/21": 48.45, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "total": 2, "total_amount": 93.47}, "WISHMISS-US": {"daily": {"12/19": 0, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "amount": {"12/19": 0, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "total": 1, "total_amount": 29.84}, "淑芬+晓花-BillieBijoux-DE-欧洲": {"daily": {"12/19": 0, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "amount": {"12/19": 0, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "total": 1, "total_amount": 43.99}, "淑芬+晓花-BillieBijoux-UK-欧洲": {"daily": {"12/19": 1, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "amount": {"12/19": 38.99, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "total": 1, "total_amount": 38.99}, "LIEBLICH-CA": {"daily": {"12/19": 0, "12/20": 0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "amount": {"12/19": 0, "12/20": 0.0, "12/21": 0, "12/22": 0, "12/23": 0, "12/24": 0, "12/25": 0}, "total": 0, "total_amount": 0.0}}, "warehouse_stock": {"NINAMAID-US美国仓": {"available": 5231, "pending": 84, "inbound": 0, "unsellable": 3, "skus": 107}, "ANNIS-US-US美国仓": {"available": 4610, "pending": 57, "inbound": 0, "unsellable": 0, "skus": 120}, "ANNIS-CA-CA加拿大仓": {"available": 3068, "pending": 7, "inbound": 0, "unsellable": 2, "skus": 49}, "郑晓琪+谢晓花-ESSIE ODILA-US-耳环-深圳美啦文化传媒有限公司美国仓": {"available": 2948, "pending": 3, "inbound": 0, "unsellable": 0, "skus": 61}, "NINAMAID-CA加拿大仓": {"available": 2700, "pending": 23, "inbound": 578, "unsellable": 2, "skus": 48}, "熊燃-Annamate-深圳市伽例电子商务有限公司-US美国仓": {"available": 1583, "pending": 11, "inbound": 0, "unsellable": 1, "skus": 147}, "梁楚凝+谢晓花-BillieBijoux-US-银饰-东莞市邴昊沛工艺品有限公司美国仓": {"available": 1229, "pending": 11, "inbound": 0, "unsellable": 3, "skus": 125}, "熊燃-Chiclove-银饰-CA加拿大仓": {"available": 1065, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 40}, "晓琪+晓花-BlingGem-娜缇沛媞CA加拿大仓": {"available": 778, "pending": 1, "inbound": 0, "unsellable": 0, "skus": 165}, "淑芬+晓花-VANCHLOE-CA-银饰-上海朵沫生物科技有限公司加拿大仓": {"available": 709, "pending": 3, "inbound": 0, "unsellable": 0, "skus": 78}, "LIEBLICH北美仓": {"available": 692, "pending": 9, "inbound": 0, "unsellable": 1, "skus": 4}, "梁淑芬+谢晓花-VANCHLOE-US-银饰-上海朵沫生物科技有限公司美国仓": {"available": 656, "pending": 3, "inbound": 0, "unsellable": 1, "skus": 76}, "梁楚凝+谢晓花-BillieBijoux-CA-银饰-东莞市邴昊沛工艺品有限公司加拿大仓": {"available": 594, "pending": 2, "inbound": 0, "unsellable": 0, "skus": 91}, "李舒瑶-AMORAIME-东莞市韶辉朗贸易有限公司-US-银饰美国仓": {"available": 584, "pending": 130, "inbound": 0, "unsellable": 1, "skus": 76}, "郑晓琪+谢晓花-BlingGem-US-银饰-娜缇沛媞美国仓": {"available": 420, "pending": 2, "inbound": 0, "unsellable": 0, "skus": 164}, "郑晓琪+谢晓花-BlingGem-US-银饰-娜缇沛媞北美仓": {"available": 404, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 77}, "熊燃-Chiclove-银饰-US美国仓": {"available": 376, "pending": 2, "inbound": 0, "unsellable": 5, "skus": 141}, "WISHMISS-US美国仓": {"available": 350, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 105}, "李舒瑶-AMORAIME-东莞市韶辉朗贸易有限公司北美仓": {"available": 241, "pending": 22, "inbound": 0, "unsellable": 0, "skus": 12}, "AMORAIME-CA加拿大仓": {"available": 218, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 44}, "BillieBijoux-EU欧洲仓": {"available": 64, "pending": 0, "inbound": 0, "unsellable": 1, "skus": 108}, "BlingGem欧洲仓": {"available": 13, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 115}, "晓琪+晓花-BlingGem-娜缇沛媞UK英国仓": {"available": 1, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 68}, "淑芬+晓花-BillieBijoux-UK-欧洲英国仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 61}, "wishmiss-MX墨西哥仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 22}, "LIEBLICH-US美国仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 26}, "LIEBLICH-BR巴西仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 5}, "LIEBLICH-CA加拿大仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 7}, "LIEBLICH-MX墨西哥仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 4}, "淑芬+晓花-BillieBijoux-FR-欧洲法国仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 2}, "淑芬+晓花-BillieBijoux-DE-欧洲德国仓": {"available": 0, "pending": 0, "inbound": 0, "unsellable": 0, "skus": 4}}, "total_orders": 3679, "shops_count": 21};
+
+(function(){
+  var dates = LX.dates;
+  var allStores = Object.entries(LX.orders).sort(function(a,b){ return b[1].total - a[1].total; });
+  var totalOrders = LX.total_orders;
+
+  // Header
+  document.getElementById('dateRange').textContent = dates[0] + ' — ' + dates[dates.length-1] + ' | ' + totalOrders.toLocaleString() + ' 单 | ' + LX.shops_count + ' 店铺';
+
+  // Summary
+  var stockKeys = Object.keys(LX.warehouse_stock || {});
+  var stockAvail = 0;
+  stockKeys.forEach(function(k){ stockAvail += (LX.warehouse_stock[k].available || 0); });
+  document.getElementById('sm').innerHTML =
+    '<div class="summary-item"><div class="value">'+totalOrders.toLocaleString()+'</div><div class="label">银饰总订单</div></div>'+
+    '<div class="summary-item"><div class="value">'+LX.shops_count+'</div><div class="label">店铺数</div></div>'+
+    '<div class="summary-item"><div class="value">'+stockAvail.toLocaleString()+'</div><div class="label">FBA可售库存</div></div>';
+
+  if(typeof Chart!=='undefined'){
+
+    // Line chart: daily total trend
+    var dailyTotals = dates.map(function(d){
+      var t=0;
+      for(var i=0; i<allStores.length; i++){ t += (allStores[i][1].daily[d]||0); }
+      return t;
+    });
+    new Chart(document.getElementById('lineChart'),{type:'line',
+      data:{labels:dates, datasets:[{data:dailyTotals, borderColor:'#70AD47', backgroundColor:'rgba(112,173,71,0.1)', fill:true, tension:0.3, pointRadius:6, pointBackgroundColor:'#70AD47'}]},
+      options:{responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false}, tooltip:{callbacks:{label:function(c){return c.raw+' 单';}}}},
+        scales:{y:{beginAtZero:true, grid:{display:true}}}}});
+
+    // Bar chart: Top 10
+    var top10 = allStores.slice(0,10);
+    new Chart(document.getElementById('barChart'),{type:'bar',
+      data:{labels:top10.map(function(x){return x[0].length>16?x[0].slice(0,15)+'...':x[0];}),
+            datasets:[{data:top10.map(function(x){return x[1].total;}), backgroundColor:'#70AD47', borderRadius:3}]},
+      options:{responsive:true, maintainAspectRatio:false, indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:{display:true}}}}});
+
+    // Pie chart
+    var pieLabels=[], pieData=[], otherTotal=0;
+    for(var i=0; i<allStores.length; i++){
+      if(i<8){ pieLabels.push(allStores[i][0]); pieData.push(allStores[i][1].total); }
+      else{ otherTotal += allStores[i][1].total; }
+    }
+    if(otherTotal>0){ pieLabels.push('其他'); pieData.push(otherTotal); }
+    new Chart(document.getElementById('pieChart'),{type:'doughnut',
+      data:{labels:pieLabels, datasets:[{data:pieData, backgroundColor:['#4472C4','#ED7D31','#70AD47','#FFC000','#5B9BD5','#A5A5A5','#FF6B6B','#4ECDC4','#96CEB4']}]},
+      options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'right',labels:{font:{size:10},padding:4}}}}});
+  }
+
+  // Orders table
+  var h = '<table><thead><tr><th>店铺</th>';
+  for(var i=0; i<dates.length; i++){ h += '<th>'+dates[i]+'</th>'; }
+  h += '<th>合计</th></tr></thead><tbody>';
+  for(var i=0; i<allStores.length; i++){
+    var s=allStores[i];
+    h += '<tr><td>'+s[0]+'</td>';
+    for(var j=0; j<dates.length; j++){ h += '<td class="num">'+(s[1].daily[dates[j]]||0)+'</td>'; }
+    h += '<td class="num" style="font-weight:bold">'+s[1].total+'</td></tr>';
+  }
+  h += '<tr class="total-row"><td>合计 ('+allStores.length+'店铺)</td>';
+  for(var j=0; j<dates.length; j++){
+    var dt=0;
+    for(var i=0; i<allStores.length; i++){ dt += (allStores[i][1].daily[dates[j]]||0); }
+    h += '<td class="num">'+dt+'</td>';
+  }
+  h += '<td class="num">'+totalOrders+'</td></tr></tbody></table>';
+  document.getElementById('ordersTbl').innerHTML = h;
+
+  // FBA stock table
+  var ws = LX.warehouse_stock || {};
+  var wentries = Object.entries(ws).sort(function(a,b){ return b[1].available - a[1].available; });
+  var sh = '<table><thead><tr><th>仓库</th><th>可售</th><th>待发货</th><th>在途</th><th>不可售</th><th>SKU数</th></tr></thead><tbody>';
+  var totAvail=0, totPend=0, totInb=0, totUns=0, totSku=0;
+  for(var i=0; i<wentries.length; i++){
+    var w=wentries[i];
+    sh += '<tr><td>'+w[0]+'</td><td class="num">'+w[1].available.toLocaleString()+'</td><td class="num">'+w[1].pending.toLocaleString()+'</td><td class="num">'+w[1].inbound.toLocaleString()+'</td><td class="num">'+w[1].unsellable.toLocaleString()+'</td><td class="num">'+w[1].skus+'</td></tr>';
+    totAvail+=w[1].available; totPend+=w[1].pending; totInb+=w[1].inbound; totUns+=w[1].unsellable; totSku+=w[1].skus;
+  }
+  sh += '<tr class="total-row"><td>合计 ('+wentries.length+'仓库)</td><td class="num">'+totAvail.toLocaleString()+'</td><td class="num">'+totPend.toLocaleString()+'</td><td class="num">'+totInb.toLocaleString()+'</td><td class="num">'+totUns.toLocaleString()+'</td><td class="num">'+totSku+'</td></tr></tbody></table>';
+  document.getElementById('stockTbl').innerHTML = wentries.length ? sh : '<p style="color:#999;text-align:center">暂无库存数据</p>';
+})();
+</script>
+</body>
+</html>
